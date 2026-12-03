@@ -75,6 +75,18 @@ class InstructionMeteringTest : public testing::Test
         return ok;
     }
 
+    /* The instructions count(n) runs. */
+    static int count_cost(int n)
+    {
+#if WASM_ENABLE_FAST_INTERP != 0
+        /* After the loader rewrites it: 4n + 4. */
+        return 4 * n + 4;
+#else
+        /* The classic interpreter runs every opcode: 9n + 9. */
+        return 9 * n + 9;
+#endif
+    }
+
     bool limit_exceeded()
     {
         const char *exception = wasm_runtime_get_exception(module_inst);
@@ -111,17 +123,65 @@ TEST_F(InstructionMeteringTest, high_budget_completes_loop)
 TEST_F(InstructionMeteringTest, budget_boundary)
 {
     uint32_t result = 0;
-#if WASM_ENABLE_FAST_INTERP != 0
-    /* After the loader rewrites it, count(n) runs 4n + 4 instructions. */
-    const int cost = 4004;
-#else
-    /* The classic interpreter runs every opcode: 9n + 9 instructions. */
-    const int cost = 9009;
-#endif
+    const int cost = count_cost(1000);
 
     EXPECT_FALSE(call_count(1000, cost - 1, &result));
     EXPECT_TRUE(limit_exceeded());
     EXPECT_TRUE(call_count(1000, cost, &result))
         << wasm_runtime_get_exception(module_inst);
     EXPECT_EQ(result, 1000u);
+}
+
+TEST_F(InstructionMeteringTest, instructions_left_without_limit)
+{
+    uint32_t result = 0;
+
+    EXPECT_EQ(wasm_runtime_get_instructions_left(exec_env), -1);
+    EXPECT_TRUE(call_count(1000, -1, &result))
+        << wasm_runtime_get_exception(module_inst);
+    EXPECT_EQ(result, 1000u);
+    EXPECT_EQ(wasm_runtime_get_instructions_left(exec_env), -1);
+}
+
+TEST_F(InstructionMeteringTest, instructions_left_after_call)
+{
+    uint32_t result = 0;
+
+    EXPECT_TRUE(call_count(1000, 1000000, &result))
+        << wasm_runtime_get_exception(module_inst);
+    EXPECT_EQ(wasm_runtime_get_instructions_left(exec_env),
+              1000000 - count_cost(1000));
+
+    /* Exactly enough: nothing left, and the call still completes. */
+    EXPECT_TRUE(call_count(1000, count_cost(1000), &result))
+        << wasm_runtime_get_exception(module_inst);
+    EXPECT_EQ(wasm_runtime_get_instructions_left(exec_env), 0);
+}
+
+TEST_F(InstructionMeteringTest, instructions_left_after_limit_exceeded)
+{
+    uint32_t result;
+
+    EXPECT_FALSE(call_count(1000000, 1000, &result));
+    EXPECT_TRUE(limit_exceeded());
+    EXPECT_EQ(wasm_runtime_get_instructions_left(exec_env), 0);
+}
+
+TEST_F(InstructionMeteringTest, limit_not_consumed_by_calls)
+{
+    wasm_function_inst_t func =
+        wasm_runtime_lookup_function(module_inst, "count");
+    const int limit = count_cost(1000) + 10;
+
+    /* Set once: each call starts with the whole limit and reports what it
+       left of it, so the second, larger call does not see the first's use. */
+    wasm_runtime_set_instruction_count_limit(exec_env, limit);
+    for (uint32_t n : { 10u, 1000u, 10u }) {
+        uint32_t argv[1] = { n };
+        ASSERT_TRUE(wasm_runtime_call_wasm(exec_env, func, 1, argv))
+            << wasm_runtime_get_exception(module_inst);
+        EXPECT_EQ(argv[0], n);
+        EXPECT_EQ(wasm_runtime_get_instructions_left(exec_env),
+                  limit - count_cost((int)n));
+    }
 }
