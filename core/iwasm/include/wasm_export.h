@@ -1877,6 +1877,23 @@ wasm_runtime_set_instruction_count_limit(wasm_exec_env_t exec_env,
                                          int instruction_count);
 
 /**
+ * Get the instructions left of the instruction count limit after the last
+ * call of a WASM function in the execution environment.
+ * By default it is -1, which means no limit. If the execution was terminated
+ * because the instruction count reached the limit, it is 0. The instruction
+ * count limit itself is not changed, so each call starts with the whole limit.
+ *
+ * Note that only the interpreters count the instructions: in AOT and JIT
+ * running modes the value is not updated.
+ *
+ * @param exec_env the execution environment
+ *
+ * @return the instructions left, or -1 if there is no limit
+ */
+WASM_RUNTIME_API_EXTERN int
+wasm_runtime_get_instructions_left(wasm_exec_env_t exec_env);
+
+/**
  * Dump runtime memory consumption, including:
  *     Exec env memory consumption
  *     WASM module memory consumption
