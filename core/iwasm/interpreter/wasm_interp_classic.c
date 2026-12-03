@@ -6868,6 +6868,9 @@ wasm_interp_call_func_bytecode(WASMModuleInstance *module,
 
         if (!prev_frame->ip) {
             /* Called from native. */
+#if WASM_ENABLE_INSTRUCTION_METERING != 0
+            exec_env->instructions_left = instructions_left;
+#endif
             return;
         }
 
@@ -6906,6 +6909,9 @@ wasm_interp_call_func_bytecode(WASMModuleInstance *module,
         }
 #endif
         SYNC_ALL_TO_FRAME();
+#if WASM_ENABLE_INSTRUCTION_METERING != 0
+        exec_env->instructions_left = instructions_left;
+#endif
         return;
 
 #if WASM_ENABLE_LABELS_AS_VALUES == 0

@@ -2568,6 +2568,12 @@ wasm_runtime_set_instruction_count_limit(WASMExecEnv *exec_env,
 {
     exec_env->instructions_to_execute = instructions_to_execute;
 }
+
+int
+wasm_runtime_get_instructions_left(WASMExecEnv *exec_env)
+{
+    return exec_env->instructions_left;
+}
 #endif
 
 WASMFuncType *
